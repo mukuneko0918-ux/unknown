@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>📚 学習タイマー</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:     #0C1020;
+      --card:   #141927;
+      --border: #1E2840;
+      --text:   #DDE1F0;
+      --muted:  #5A6480;
+      --dim:    #2E3A55;
+      --deep:   #0C1020;
+      --study:  #4ECBA0;
+      --break:  #F4A150;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+                   "Yu Gothic", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      overscroll-behavior: none;
+    }
+
+    body {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
+    }
+
+    /* ── Card ── */
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid #1A2036;
+      border-radius: clamp(0px, (100vw - 420px) * 999, 28px);
+      padding: 32px 20px 36px;
+    }
+
+    /* ── Screens ── */
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* ── Header ── */
+    .header { text-align: center; margin-bottom: 28px; }
+    .header h1 { font-size: 22px; font-weight: 700; margin-bottom: 10px; }
+    .badge {
+      display: inline-block;
+      font-size: 12px; color: var(--muted);
+      background: var(--deep); border-radius: 100px;
+      padding: 5px 16px; letter-spacing: .06em;
+    }
+
+    /* ── Section label ── */
+    .section-label {
+      font-size: 11px; color: #3A4860;
+      letter-spacing: .09em; margin-bottom: 10px;
+    }
+
+    /* ── Stepper ── */
+    .steppers { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+    .stepper {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--deep); border-radius: 18px; padding: 14px 18px;
+    }
+    .stepper-label { font-size: 14px; color: var(--muted); font-weight: 500; }
+    .stepper-controls { display: flex; align-items: center; gap: 12px; }
+    .stepper-btn {
+      width: 48px; height: 48px; border-radius: 50%;
+      border: 1px solid #252E45; background: transparent;
+      color: var(--text); font-size: 26px; font-weight: 300;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; user-select: none;
+      -webkit-user-select: none;
+      transition: background .15s;
+      flex-shrink: 0;
+    }
+    .stepper-btn:active { background: #1E2840; }
+    .stepper-val {
+      font-size: 22px; font-family: 'Courier New', monospace;
+      font-weight: 700; color: var(--text);
+      min-width: 58px; text-align: center;
+    }
+
+    /* ── Summary box ── */
+    .summary {
+      background: var(--deep); border-radius: 14px;
+      padding: 14px 18px; margin-bottom: 28px;
+      font-size: 13px; color: var(--muted); line-height: 2;
+    }
+    .summary-total { font-weight: 700; }
+
+    /* ── Buttons ── */
+    .btn-primary {
+      width: 100%; padding: 18px; border-radius: 16px;
+      border: none; font-size: 17px; font-weight: 700;
+      cursor: pointer; user-select: none; -webkit-user-select: none;
+      letter-spacing: .02em; transition: opacity .15s;
+    }
+    .btn-primary:active { opacity: .82; }
+    .btn-primary.study { background: var(--study); color: #0C1020; }
+    .btn-primary.break { background: var(--break); color: #0C1020; }
+
+    .note { margin-top: 18px; text-align: center; font-size: 11px; color: #2A3550; }
+
+    /* ── Timer screen ── */
+    .phase-wrap { text-align: center; margin-bottom: 20px; }
+    .phase-badge {
+      display: inline-block; padding: 8px 24px; border-radius: 100px;
+      font-size: 14px; font-weight: 700; letter-spacing: .1em;
+      transition: all .4s ease;
+    }
+    .phase-badge.study { background: #1B3530; color: var(--study); }
+    .phase-badge.break { background: #33280F; color: var(--break); }
+    .phase-badge.paused { background: #1A2030; color: var(--muted); }
+
+    .round-wrap {
+      text-align: center; color: var(--muted);
+      font-size: 14px; margin-bottom: 20px;
+    }
+    .round-wrap strong { color: var(--text); font-size: 16px; }
+
+    /* ── Ring ── */
+    .ring-wrap {
+      display: flex; justify-content: center;
+      position: relative; margin-bottom: 30px;
+    }
+    #ring-svg { transition: filter .6s ease; }
+    .ring-center {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center; pointer-events: none;
+    }
+    .ring-time {
+      font-size: 50px; font-family: 'Courier New', monospace;
+      font-weight: 700; letter-spacing: .04em;
+      color: var(--text); line-height: 1;
+      white-space: nowrap;
+    }
+    .ring-sublabel {
+      font-size: 12px; color: var(--muted);
+      margin-top: 10px; letter-spacing: .1em;
+    }
+
+    /* ── Timer controls ── */
+    .controls { display: flex; gap: 12px; margin-bottom: 24px; }
+    .btn-toggle {
+      flex: 1; padding: 18px; border-radius: 16px;
+      border: none; font-size: 17px; font-weight: 700;
+      cursor: pointer; user-select: none; -webkit-user-select: none;
+      transition: background .4s ease, opacity .15s;
+    }
+    .btn-toggle:active { opacity: .82; }
+    .btn-toggle.study { background: var(--study); color: #0C1020; }
+    .btn-toggle.break { background: var(--break); color: #0C1020; }
+
+    .btn-reset {
+      min-width: 58px; padding: 18px 16px; border-radius: 16px;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--muted); font-size: 22px;
+      cursor: pointer; user-select: none; -webkit-user-select: none;
+      transition: color .2s;
+    }
+    .btn-reset:active { color: var(--text); }
+
+    .timer-meta {
+      display: flex; justify-content: center; gap: 28px;
+      font-size: 12px; color: var(--dim);
+    }
+
+    /* ── Done screen ── */
+    .done-wrap { text-align: center; }
+    .done-emoji { font-size: 60px; margin-bottom: 18px; }
+    .done-title { font-size: 26px; font-weight: 700; margin-bottom: 8px; }
+    .done-sub { color: var(--muted); font-size: 15px; margin-bottom: 10px; }
+    .done-meta {
+      display: flex; justify-content: center; gap: 28px;
+      font-size: 13px; color: #3A4860; margin-bottom: 36px;
+    }
+  </style>
+</head>
+<body>
+<div class="card">
+
+  <!-- ── SETUP ── -->
+  <div class="screen active" id="screen-setup">
+    <div class="header">
+      <h1>📚 学習タイマー</h1>
+      <span class="badge">🔕 自習室モード — バイブ通知</span>
+    </div>
+
+    <div class="section-label">タイマー設定</div>
+    <div class="steppers">
+      <div class="stepper">
+        <span class="stepper-label">📖 集中時間</span>
+        <div class="stepper-controls">
+          <button class="stepper-btn" data-target="study" data-dir="-1">−</button>
+          <span class="stepper-val" id="study-val">25 分</span>
+          <button class="stepper-btn" data-target="study" data-dir="1">+</button>
+        </div>
+      </div>
+      <div class="stepper">
+        <span class="stepper-label">☕ 休憩時間</span>
+        <div class="stepper-controls">
+          <button class="stepper-btn" data-target="break" data-dir="-1">−</button>
+          <span class="stepper-val" id="break-val">5 分</span>
+          <button class="stepper-btn" data-target="break" data-dir="1">+</button>
+        </div>
+      </div>
+      <div class="stepper">
+        <span class="stepper-label">🔄 ラウンド数</span>
+        <div class="stepper-controls">
+          <button class="stepper-btn" data-target="rounds" data-dir="-1">−</button>
+          <span class="stepper-val" id="rounds-val">4 回</span>
+          <button class="stepper-btn" data-target="rounds" data-dir="1">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="summary" id="summary"></div>
+
+    <button class="btn-primary study" id="btn-start">開始する ▶</button>
+    <p class="note">バイブレーション対応端末のみ通知されます</p>
+  </div>
+
+  <!-- ── TIMER ── -->
+  <div class="screen" id="screen-timer">
+    <div class="phase-wrap">
+      <span class="phase-badge study" id="phase-badge">● 集中中</span>
+    </div>
+    <div class="round-wrap" id="round-disp">
+      Round <strong id="cur-round">1</strong> / <strong id="max-round">4</strong>
+    </div>
+
+    <div class="ring-wrap">
+      <svg id="ring-svg" width="252" height="252" style="transform:rotate(-90deg)">
+        <circle id="ring-track" cx="126" cy="126" r="112"
+          fill="none" stroke="#1A2240" stroke-width="11"/>
+        <circle id="ring-prog"  cx="126" cy="126" r="112"
+          fill="none" stroke="#4ECBA0" stroke-width="11"
+          stroke-linecap="round"
+          stroke-dasharray="703.72"
+          stroke-dashoffset="0"
+          style="transition:stroke-dashoffset 1s linear,stroke .5s ease"/>
+      </svg>
+      <div class="ring-center">
+        <div class="ring-time" id="ring-time">25:00</div>
+        <div class="ring-sublabel" id="ring-sub">集中</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn-toggle study" id="btn-toggle">⏸ 一時停止</button>
+      <button class="btn-reset" id="btn-reset">↺</button>
+    </div>
+    <div class="timer-meta" id="timer-meta"></div>
+  </div>
+
+  <!-- ── DONE ── -->
+  <div class="screen" id="screen-done">
+    <div class="done-wrap">
+      <div class="done-emoji">🎉</div>
+      <div class="done-title">お疲れ様！</div>
+      <div class="done-sub" id="done-sub">4 ラウンド完了しました</div>
+      <div class="done-meta" id="done-meta"></div>
+      <button class="btn-primary study" id="btn-again">もう一度</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── State ────────────────────────────────────────────────────
+const cfg = { study: 25, break: 5, rounds: 4 };
+const LIMITS = { study:[1,90], break:[1,30], rounds:[0,12] };
+const R = 112, CIRC = 2 * Math.PI * R;
+
+let phase = "study";   // "study" | "break"
+let curRound = 1;
+let maxRounds = 4;
+let timeLeft = 0;
+let totalSecs = 0;
+let running = false;
+let timer = null;
+
+// ── Helpers ──────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,"0");
+const fmt = s => `${pad(Math.floor(s/60))}:${pad(s%60)}`;
+const vib = p => "vibrate" in navigator && navigator.vibrate(p);
+
+function showScreen(name) {
+  document.querySelectorAll(".screen").forEach(el => el.classList.remove("active"));
+  $(`screen-${name}`).classList.add("active");
+}
+
+// ── Setup rendering ──────────────────────────────────────────
+function renderSetup() {
+  $("study-val").textContent  = `${cfg.study} 分`;
+  $("break-val").textContent  = `${cfg.break} 分`;
+  $("rounds-val").textContent = cfg.rounds === 0 ? "∞" : `${cfg.rounds} 回`;
+
+  const s = $("summary");
+  if (cfg.rounds > 0) {
+    const total = cfg.rounds * cfg.study + (cfg.rounds - 1) * cfg.break;
+    s.innerHTML =
+      `合計時間: <span class="summary-total" style="color:var(--study)">${total} 分</span><br>` +
+      `<span style="font-size:12px">集中 ${cfg.study}分 × ${cfg.rounds}回 ＋ 休憩 ${cfg.break}分 × ${cfg.rounds-1}回</span>`;
+  } else {
+    s.textContent = `無制限ループ — 集中 ${cfg.study}分 → 休憩 ${cfg.break}分`;
+  }
+}
+
+// ── Ring ─────────────────────────────────────────────────────
+function setRing(progress, color, glow) {
+  const offset = CIRC * (1 - Math.max(0, Math.min(1, progress)));
+  $("ring-prog").style.strokeDashoffset = offset;
+  $("ring-prog").style.stroke = color;
+  $("ring-svg").style.filter = glow
+    ? `drop-shadow(0 0 18px ${color}50)` : "none";
+}
+
+// ── Timer UI ─────────────────────────────────────────────────
+function renderTimer() {
+  const color = phase === "study" ? "#4ECBA0" : "#F4A150";
+  const progress = totalSecs > 0 ? timeLeft / totalSecs : 1;
+
+  $("ring-time").textContent = fmt(timeLeft);
+  $("ring-sub").textContent  = phase === "study" ? "集中" : "休憩";
+  $("cur-round").textContent = curRound;
+  $("max-round").textContent = maxRounds > 0 ? maxRounds : "∞";
+  setRing(progress, color, running);
+
+  const badge = $("phase-badge");
+  const toggle = $("btn-toggle");
+
+  if (!running) {
+    badge.textContent = "⏸ 一時停止";
+    badge.className = "phase-badge paused";
+  } else if (phase === "study") {
+    badge.textContent = "● 集中中";
+    badge.className = "phase-badge study";
+  } else {
+    badge.textContent = "● 休憩中";
+    badge.className = "phase-badge break";
+  }
+
+  toggle.textContent = running ? "⏸ 一時停止" : "▶ 再開";
+  toggle.className = `btn-toggle ${phase}`;
+
+  $("timer-meta").innerHTML =
+    `<span>集中 ${cfg.study}分</span><span>休憩 ${cfg.break}分</span>` +
+    (maxRounds > 0 ? `<span>${maxRounds}ラウンド</span>` : "");
+}
+
+// ── Advance phase ─────────────────────────────────────────────
+function advance() {
+  if (phase === "study") {
+    // Last round?
+    if (maxRounds > 0 && curRound >= maxRounds) {
+      vib([300,100,300,100,600]);
+      clearInterval(timer); running = false;
+      $("done-sub").textContent = `${maxRounds} ラウンド完了しました`;
+      $("done-meta").innerHTML =
+        `<span>集中 ${cfg.study}分 × ${maxRounds}</span>` +
+        `<span>休憩 ${cfg.break}分 × ${maxRounds-1}</span>`;
+      showScreen("done");
+      return;
+    }
+    // Go to break
+    vib([200,100,200,100,400]);
+    phase = "break";
+    timeLeft = totalSecs = cfg.break * 60;
+  } else {
+    // Go to next study
+    vib([300,100,200]);
+    curRound++;
+    phase = "study";
+    timeLeft = totalSecs = cfg.study * 60;
+  }
+  renderTimer();
+}
+
+// ── Tick ─────────────────────────────────────────────────────
+function tick() {
+  timeLeft = Math.max(0, timeLeft - 1);
+  renderTimer();
+  if (timeLeft === 0) advance();
+}
+
+// ── Start ─────────────────────────────────────────────────────
+function startTimer() {
+  phase = "study";
+  curRound = 1;
+  maxRounds = cfg.rounds;
+  timeLeft = totalSecs = cfg.study * 60;
+  running = true;
+
+  renderTimer();
+  showScreen("timer");
+  clearInterval(timer);
+  timer = setInterval(tick, 1000);
+}
+
+// ── Toggle ───────────────────────────────────────────────────
+function togglePause() {
+  running = !running;
+  if (running) {
+    timer = setInterval(tick, 1000);
+  } else {
+    clearInterval(timer);
+  }
+  renderTimer();
+}
+
+// ── Reset ────────────────────────────────────────────────────
+function resetTimer() {
+  clearInterval(timer);
+  running = false;
+  renderSetup();
+  showScreen("setup");
+}
+
+// ── Event Listeners ──────────────────────────────────────────
+document.querySelectorAll(".stepper-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.target;
+    const dir = parseInt(btn.dataset.dir);
+    const [mn, mx] = LIMITS[key];
+    cfg[key] = Math.min(mx, Math.max(mn, cfg[key] + dir));
+    renderSetup();
+  });
+});
+
+$("btn-start").addEventListener("click", startTimer);
+$("btn-toggle").addEventListener("click", togglePause);
+$("btn-reset").addEventListener("click", resetTimer);
+$("btn-again").addEventListener("click", () => { renderSetup(); showScreen("setup"); });
+
+// ── Init ─────────────────────────────────────────────────────
+renderSetup();
+</script>
+</body>
+</html>
